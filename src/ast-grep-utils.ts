@@ -8,12 +8,22 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 /**
- * Map a file path to an ast-grep Lang enum value.
+ * Map a file path to an ast-grep language string.
+ * Supports built-in NAPI languages (TypeScript, JavaScript, Tsx)
+ * plus dynamically registered languages (python, bash, swift).
  * Returns undefined if no matching language.
+ *
+ * **Known limitations:**
+ * - `.zsh` and `.ksh` are mapped to `bash`. Zsh/Ksh have syntax that diverges
+ *   from POSIX/bash (e.g. `^(...)` glob qualifiers, `[[` differences), so
+ *   valid zsh/ksh code may produce unexpected parse results.
+ * - `.bzl` (Starlark) is mapped to `python`. Starlark is a Python subset but
+ *   has its own semantics; results may be approximate for advanced features.
  */
 export function getAstGrepLang(filePath: string): string | undefined {
   const ext = path.extname(filePath).toLowerCase();
   const map: Record<string, string> = {
+    // Built-in @ast-grep/napi languages
     ".ts": "TypeScript",
     ".tsx": "Tsx",
     ".js": "JavaScript",
@@ -22,6 +32,18 @@ export function getAstGrepLang(filePath: string): string | undefined {
     ".cjs": "JavaScript",
     ".mts": "TypeScript",
     ".cts": "TypeScript",
+    // Dynamically registered via @ast-grep/lang-* packages
+    ".py": "python",
+    ".py3": "python",
+    ".pyi": "python",
+    ".bzl": "python",
+    ".sh": "bash",
+    ".bash": "bash",
+    ".bats": "bash",
+    // NOTE: .zsh and .ksh mapped to bash — see doc above for limitations
+    ".zsh": "bash",
+    ".ksh": "bash",
+    ".swift": "swift",
   };
   return map[ext];
 }

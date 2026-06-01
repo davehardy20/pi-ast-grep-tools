@@ -1,6 +1,6 @@
 {
   "name": "@davehardy20/pi-ast-grep-tools",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Pi package for structural code search and replace using AST matching via ast-grep.",
   "type": "module",
   "keywords": [
@@ -35,7 +35,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ast-grep/napi": "^0.42.2"
+    "@ast-grep/napi": "^0.42.3",
+    "@ast-grep/lang-python": "^0.0.6",
+    "@ast-grep/lang-bash": "^0.0.8",
+    "@ast-grep/lang-swift": "^0.0.8"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
