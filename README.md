@@ -4,8 +4,11 @@ Structural code search and replace for Pi using AST matching via [ast-grep](http
 
 ## What it adds
 
-- **`ast_grep_search`** tool — Find code patterns using AST matching. More precise than text search. Supports TypeScript, JavaScript, and TSX.
-- **`ast_grep_replace`** tool — Find and replace code patterns using AST matching. Safer than text replace because it respects syntax boundaries. Applies changes to files.
+- **`ast_grep_search`** tool — Find code patterns using AST matching.
+  More precise than text search. Supports TypeScript, JavaScript, and TSX.
+- **`ast_grep_replace`** tool — Find and replace code patterns using AST
+  matching. Safer than text replace because it respects syntax boundaries.
+  Applies changes to files.
 - **`/ast-grep-status`** command — Show package name, version, source path, and supported languages.
 
 ### Pattern syntax
@@ -46,9 +49,18 @@ pi -e /Users/dave/tools/pi-ast-grep-tools
 
 ## Settings
 
-No special settings required. The extension auto-detects the target language from file extensions. You can override the language explicitly with the `language` parameter.
+No special settings required. The extension auto-detects the target language
+from file extensions. You can override the language explicitly with the
+`language` parameter.
 
 Supported languages: TypeScript, JavaScript, TSX.
+
+## Errors
+
+Tool results include a `details.error` code when the request is rejected before any file work:
+
+- `invalid-pattern` — the `pattern` is missing or blank.
+- `path-not-found` — one or more search paths do not exist (`details.missing` lists them).
 
 ## Troubleshooting
 
@@ -58,7 +70,9 @@ Run `/ast-grep-status` to confirm:
 - package version
 - loaded source path
 
-If commands appear twice, Pi may be loading both the package and the old local extension. Disable or remove the old local auto-discovered extension (`ast-grep-tools.ts` in `~/.pi/agent/extensions/`) before reload verification.
+If commands appear twice, Pi may be loading both the package and the old local
+extension. Disable or remove the old local auto-discovered extension
+(`ast-grep-tools.ts` in `~/.pi/agent/extensions/`) before reload verification.
 
 ## Update flow
 
@@ -75,4 +89,13 @@ If commands appear twice, Pi may be loading both the package and the old local e
 npm run typecheck
 npm run build
 npm test
+```
+
+## Linting
+
+Formatting and linting are pinned by `biome.json` (2-space indentation;
+`dist/` is excluded via `vcs.useIgnoreFile`). Run:
+
+```bash
+biome check .
 ```

@@ -242,7 +242,6 @@ export function formatReplaceReport(
 }
 
 // ── Shared helpers (exported for testability) ─────────────────────────
-
 export function resolveSearchPaths(paths: string[], cwd: string): string[] {
   return paths.length > 0 ? paths.map((p) => path.resolve(cwd, p)) : [cwd];
 }
@@ -251,24 +250,28 @@ export function detectLanguage(
   searchPaths: string[],
   explicitLanguage?: string,
 ): Lang {
+  return detectLanguageFromFiles(
+    collectSourceFiles(searchPaths),
+    explicitLanguage,
+  );
+}
+
+/**
+ * Resolve the language from an already-collected file list, so callers that
+ * walk the tree once do not pay for a second traversal.
+ */
+export function detectLanguageFromFiles(
+  filePaths: string[],
+  explicitLanguage?: string,
+): Lang {
   if (explicitLanguage) {
     const lang = (Lang as Record<string, Lang>)[explicitLanguage] ?? null;
     if (lang) return lang;
   }
 
-  for (const sp of searchPaths) {
-    const stat = fs.statSync(sp);
-    if (stat.isFile()) {
-      const lang = resolveLang(sp);
-      if (lang) return lang;
-    } else {
-      // Recurse so nested sources are seen even when the directory
-      // root itself holds no supported files.
-      for (const file of collectSourceFiles([sp])) {
-        const lang = resolveLang(file);
-        if (lang) return lang;
-      }
-    }
+  for (const file of filePaths) {
+    const lang = resolveLang(file);
+    if (lang) return lang;
   }
 
   throw new Error(
@@ -278,20 +281,36 @@ export function detectLanguage(
 
 export function collectSourceFiles(searchPaths: string[]): string[] {
   const filePaths: string[] = [];
+  const visitedDirs = new Set<string>();
 
   for (const sp of searchPaths) {
     const stat = fs.statSync(sp);
     if (stat.isFile()) {
       filePaths.push(sp);
     } else {
-      collectDir(sp, filePaths);
+      collectDir(sp, filePaths, visitedDirs);
     }
   }
 
   return filePaths;
 }
 
-function collectDir(dir: string, out: string[]): void {
+function collectDir(
+  dir: string,
+  out: string[],
+  visitedDirs: Set<string>,
+): void {
+  let realDir: string;
+  try {
+    realDir = fs.realpathSync(dir);
+  } catch {
+    return; // Broken symlink or directory removed mid-scan: skip.
+  }
+  if (visitedDirs.has(realDir)) {
+    return; // Already walked (e.g. directory symlink cycle).
+  }
+  visitedDirs.add(realDir);
+
   let entries: string[];
   try {
     entries = fs.readdirSync(dir);
@@ -308,7 +327,7 @@ function collectDir(dir: string, out: string[]): void {
     }
     if (s.isDirectory()) {
       if (entry !== "node_modules" && entry !== ".git") {
-        collectDir(full, out);
+        collectDir(full, out, visitedDirs);
       }
     } else if (getAstGrepLang(full)) {
       out.push(full);
@@ -437,7 +456,6 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
           details: { error: "path-not-found", missing },
         };
       }
-      const lang = detectLanguage(searchPaths, params.language);
       const filePaths = collectSourceFiles(searchPaths);
 
       if (filePaths.length === 0) {
@@ -451,6 +469,7 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
           details: {},
         };
       }
+      const lang = detectLanguageFromFiles(filePaths, params.language);
 
       const results: string[] = [];
       let matchCount = 0;
@@ -591,7 +610,6 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
           details: { error: "path-not-found", missing },
         };
       }
-      const lang = detectLanguage(searchPaths, params.language);
       const filePaths = collectSourceFiles(searchPaths);
 
       if (filePaths.length === 0) {
@@ -605,6 +623,7 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
           details: {},
         };
       }
+      const lang = detectLanguageFromFiles(filePaths, params.language);
 
       const editsByFile = new Map<
         string,

@@ -763,6 +763,22 @@ describe("collectSourceFiles", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("terminates on cyclic directory symlinks without duplicate results", async () => {
+    const { collectSourceFiles } = await import("../src/index.js");
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-cycle-");
+    try {
+      fs.mkdirSync(`${tmpDir}/a`);
+      fs.writeFileSync(`${tmpDir}/a/x.ts`, "const x = 1;\n", "utf-8");
+      // Directory symlink pointing back into the tree being walked.
+      fs.symlinkSync(`${tmpDir}/a`, `${tmpDir}/a/loop`, "dir");
+
+      const result = collectSourceFiles([tmpDir]);
+      expect(result).toEqual([`${tmpDir}/a/x.ts`]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("getAstGrepLang", () => {
