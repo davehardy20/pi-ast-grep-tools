@@ -43,8 +43,23 @@ export interface AstGrepEdit {
   insertedText: string;
 }
 
+/**
+ * Apply edits right-to-left so earlier positions stay valid.
+ *
+ * Throws if any two edits overlap: overlapping ranges would shift
+ * positions mid-apply and corrupt the file, so callers must not proceed.
+ */
 export function applyEdits(source: string, edits: AstGrepEdit[]): string {
   const sorted = [...edits].sort((a, b) => b.startPos - a.startPos);
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const cur = sorted[i];
+    if (prev.startPos < cur.endPos && cur.startPos < prev.endPos) {
+      throw new Error(
+        `Overlapping edits: ${cur.startPos}-${cur.endPos} overlaps ${prev.startPos}-${prev.endPos}`,
+      );
+    }
+  }
   let result = source;
   for (const edit of sorted) {
     result =
@@ -58,10 +73,7 @@ export function applyEdits(source: string, edits: AstGrepEdit[]): string {
 /**
  * Read a file, apply edits, and write it back.
  */
-export function applyEditsToFile(
-  filePath: string,
-  edits: AstGrepEdit[],
-): void {
+export function applyEditsToFile(filePath: string, edits: AstGrepEdit[]): void {
   const content = fs.readFileSync(filePath, "utf-8");
   const result = applyEdits(content, edits);
   fs.writeFileSync(filePath, result, "utf-8");

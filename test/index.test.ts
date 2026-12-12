@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 const { default: astGrepExtension } = await import("../src/index.js");
 
+// chmod-based permission tests are meaningless under root, which bypasses
+// file permission checks; skip them there instead of failing.
+const runsAsRoot =
+  typeof process.getuid === "function" && process.getuid() === 0;
+
 // ── Mock Pi ────────────────────────────────────────────────────────────
 
 interface ToolDefinition {
@@ -45,6 +50,14 @@ function createMockPi(): MockPi {
     commands,
     tools,
   };
+}
+
+function mustGetTool(pi: MockPi, name: string): ToolDefinition {
+  const tool = pi.tools.get(name);
+  if (!tool) {
+    throw new Error(`Tool ${name} was not registered`);
+  }
+  return tool;
 }
 
 // ── Package manifest tests ─────────────────────────────────────────────
@@ -90,7 +103,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     const statusCommand = pi.commands.get("ast-grep-status");
     expect(statusCommand).toBeDefined();
 
-    await statusCommand!.handler("", {});
+    await statusCommand?.handler("", {});
 
     expect(pi.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -108,7 +121,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     const pi = createMockPi();
     astGrepExtension(pi as unknown as ExtensionAPI);
 
-    const tool = pi.tools.get("ast_grep_search")!;
+    const tool = mustGetTool(pi, "ast_grep_search");
     const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
     const ctx = { cwd: tmpDir } as never;
     try {
@@ -139,9 +152,13 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
     const tmpFile = `${tmpDir}/sample.ts`;
     try {
-      fs.writeFileSync(tmpFile, 'console.log("hello");\nconsole.log("world");\n', "utf-8");
+      fs.writeFileSync(
+        tmpFile,
+        'console.log("hello");\nconsole.log("world");\n',
+        "utf-8",
+      );
 
-      const tool = pi.tools.get("ast_grep_search")!;
+      const tool = mustGetTool(pi, "ast_grep_search");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -168,9 +185,13 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
     const tmpFile = `${tmpDir}/sample.ts`;
     try {
-      fs.writeFileSync(tmpFile, 'console.log("a");\nconsole.log("b");\nconsole.log("c");\n', "utf-8");
+      fs.writeFileSync(
+        tmpFile,
+        'console.log("a");\nconsole.log("b");\nconsole.log("c");\n',
+        "utf-8",
+      );
 
-      const tool = pi.tools.get("ast_grep_search")!;
+      const tool = mustGetTool(pi, "ast_grep_search");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -204,7 +225,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
         "utf-8",
       );
 
-      const tool = pi.tools.get("ast_grep_search")!;
+      const tool = mustGetTool(pi, "ast_grep_search");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -218,7 +239,9 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
       };
 
       expect(result.details.cappedByChars).toBe(true);
-      expect(JSON.stringify(result.details.matches).length).toBeLessThanOrEqual(160);
+      expect(JSON.stringify(result.details.matches).length).toBeLessThanOrEqual(
+        160,
+      );
       expect(result.content[0].text.length).toBeLessThanOrEqual(160);
       expect(result.content[0].text).toContain("Use maxChars:0");
     } finally {
@@ -233,9 +256,13 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
     const tmpFile = `${tmpDir}/sample.ts`;
     try {
-      fs.writeFileSync(tmpFile, `console.log("${"x".repeat(300)}");\n`, "utf-8");
+      fs.writeFileSync(
+        tmpFile,
+        `console.log("${"x".repeat(300)}");\n`,
+        "utf-8",
+      );
 
-      const tool = pi.tools.get("ast_grep_search")!;
+      const tool = mustGetTool(pi, "ast_grep_search");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -264,7 +291,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     try {
       fs.writeFileSync(tmpFile, 'console.log("hello");\n', "utf-8");
 
-      const tool = pi.tools.get("ast_grep_replace")!;
+      const tool = mustGetTool(pi, "ast_grep_replace");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -303,7 +330,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
         fs.writeFileSync(file, 'console.log("hello");\n', "utf-8");
       }
 
-      const tool = pi.tools.get("ast_grep_replace")!;
+      const tool = mustGetTool(pi, "ast_grep_replace");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -348,12 +375,15 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
 
     const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
     try {
-      const files = Array.from({ length: 12 }, (_, i) => `${tmpDir}/file-${i}.ts`);
+      const files = Array.from(
+        { length: 12 },
+        (_, i) => `${tmpDir}/file-${i}.ts`,
+      );
       for (const file of files) {
         fs.writeFileSync(file, 'console.log("hello");\n', "utf-8");
       }
 
-      const tool = pi.tools.get("ast_grep_replace")!;
+      const tool = mustGetTool(pi, "ast_grep_replace");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -380,9 +410,13 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
 
       expect(result.details.cappedByChars).toBe(true);
       expect(result.details.totalModifiedFiles).toBe(12);
-      expect(JSON.stringify(result.details.results).length).toBeLessThanOrEqual(220);
+      expect(JSON.stringify(result.details.results).length).toBeLessThanOrEqual(
+        220,
+      );
       expect(result.details.modifiedFiles).toHaveLength(12);
-      expect(JSON.stringify(result.details.displayModifiedFiles).length).toBeLessThanOrEqual(220);
+      expect(
+        JSON.stringify(result.details.displayModifiedFiles).length,
+      ).toBeLessThanOrEqual(220);
       expect(result.details.results.length).toBeLessThan(12);
       expect(result.details.displayModifiedFiles.length).toBeLessThan(12);
       expect(result.content[0].text.length).toBeLessThanOrEqual(220);
@@ -400,7 +434,7 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     try {
       fs.writeFileSync(tmpFile, "const x = 1;\n", "utf-8");
 
-      const tool = pi.tools.get("ast_grep_replace")!;
+      const tool = mustGetTool(pi, "ast_grep_replace");
       const ctx = { cwd: tmpDir } as never;
       const result = (await tool.execute(
         "tc1",
@@ -423,6 +457,239 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("ast_grep_search returns a clean error for a missing path instead of throwing", async () => {
+    const pi = createMockPi();
+    astGrepExtension(pi as unknown as ExtensionAPI);
+
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+    const tool = mustGetTool(pi, "ast_grep_search");
+    try {
+      const result = (await tool.execute(
+        "tc1",
+        { pattern: "console.log($A)", paths: [`${tmpDir}/missing.ts`] },
+        new AbortController().signal,
+        undefined,
+        { cwd: tmpDir } as never,
+      )) as {
+        content: Array<{ type: string; text: string }>;
+        details: { error?: string };
+      };
+
+      expect(result.content[0].text).toContain("not found");
+      expect(result.details.error).toBe("path-not-found");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("ast_grep_search rejects empty or whitespace-only patterns", async () => {
+    const pi = createMockPi();
+    astGrepExtension(pi as unknown as ExtensionAPI);
+
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+    const tmpFile = `${tmpDir}/sample.ts`;
+    try {
+      fs.writeFileSync(tmpFile, 'console.log("hello");\n', "utf-8");
+      const tool = mustGetTool(pi, "ast_grep_search");
+      const ctx = { cwd: tmpDir } as never;
+
+      for (const pattern of ["", "   "]) {
+        const result = (await tool.execute(
+          "tc1",
+          { pattern, paths: [tmpFile], language: "TypeScript" },
+          new AbortController().signal,
+          undefined,
+          ctx,
+        )) as {
+          content: Array<{ type: string; text: string }>;
+          details: { error?: string };
+        };
+        expect(result.content[0].text).toMatch(/empty/i);
+        expect(result.details.error).toBe("invalid-pattern");
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("ast_grep_search detects language from nested files when the root has no sources", async () => {
+    const pi = createMockPi();
+    astGrepExtension(pi as unknown as ExtensionAPI);
+
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+    try {
+      fs.mkdirSync(`${tmpDir}/lib`);
+      fs.writeFileSync(
+        `${tmpDir}/lib/helpers.ts`,
+        'console.log("nested");\n',
+        "utf-8",
+      );
+
+      const tool = mustGetTool(pi, "ast_grep_search");
+      const result = (await tool.execute(
+        "tc1",
+        { pattern: "console.log($A)", paths: [tmpDir] },
+        new AbortController().signal,
+        undefined,
+        { cwd: tmpDir } as never,
+      )) as {
+        content: Array<{ type: string; text: string }>;
+        details: { count: number };
+      };
+
+      expect(result.details.count).toBe(1);
+      expect(result.content[0].text).toContain("Found 1 match(es)");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(runsAsRoot)(
+    "ast_grep_search skips unreadable directories without crashing",
+    async () => {
+      const pi = createMockPi();
+      astGrepExtension(pi as unknown as ExtensionAPI);
+
+      const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+      const lockedDir = `${tmpDir}/locked`;
+      try {
+        fs.mkdirSync(lockedDir);
+        fs.writeFileSync(
+          `${lockedDir}/inner.ts`,
+          'console.log("hidden");\n',
+          "utf-8",
+        );
+        fs.chmodSync(lockedDir, 0o000);
+
+        const tool = mustGetTool(pi, "ast_grep_search");
+        const result = (await tool.execute(
+          "tc1",
+          {
+            pattern: "console.log($A)",
+            paths: [tmpDir],
+            language: "TypeScript",
+          },
+          new AbortController().signal,
+          undefined,
+          { cwd: tmpDir } as never,
+        )) as {
+          content: Array<{ type: string; text: string }>;
+          details: Record<string, unknown>;
+        };
+
+        expect(result.content[0].text).toContain(
+          "No supported source files found",
+        );
+      } finally {
+        fs.chmodSync(lockedDir, 0o755);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("ast_grep_replace returns a clean error for a missing path instead of throwing", async () => {
+    const pi = createMockPi();
+    astGrepExtension(pi as unknown as ExtensionAPI);
+
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+    const tool = mustGetTool(pi, "ast_grep_replace");
+    try {
+      const result = (await tool.execute(
+        "tc1",
+        {
+          pattern: "console.log($A)",
+          replacement: "console.info($A)",
+          paths: [`${tmpDir}/missing.ts`],
+        },
+        new AbortController().signal,
+        undefined,
+        { cwd: tmpDir } as never,
+      )) as {
+        content: Array<{ type: string; text: string }>;
+        details: { error?: string };
+      };
+
+      expect(result.content[0].text).toContain("not found");
+      expect(result.details.error).toBe("path-not-found");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("ast_grep_replace rejects empty patterns without touching files", async () => {
+    const pi = createMockPi();
+    astGrepExtension(pi as unknown as ExtensionAPI);
+
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+    const tmpFile = `${tmpDir}/sample.ts`;
+    const original = 'console.log("hello");\n';
+    try {
+      fs.writeFileSync(tmpFile, original, "utf-8");
+      const tool = mustGetTool(pi, "ast_grep_replace");
+      const result = (await tool.execute(
+        "tc1",
+        {
+          pattern: "",
+          replacement: "console.info($A)",
+          paths: [tmpFile],
+          language: "TypeScript",
+        },
+        new AbortController().signal,
+        undefined,
+        { cwd: tmpDir } as never,
+      )) as {
+        content: Array<{ type: string; text: string }>;
+        details: { error?: string };
+      };
+
+      expect(result.content[0].text).toMatch(/empty/i);
+      expect(result.details.error).toBe("invalid-pattern");
+      expect(fs.readFileSync(tmpFile, "utf-8")).toBe(original);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(runsAsRoot)(
+    "ast_grep_replace reports failure and leaves the file unchanged when it is read-only",
+    async () => {
+      const pi = createMockPi();
+      astGrepExtension(pi as unknown as ExtensionAPI);
+
+      const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-test-");
+      const tmpFile = `${tmpDir}/sample.ts`;
+      const original = 'console.log("hello");\n';
+      try {
+        fs.writeFileSync(tmpFile, original, "utf-8");
+        fs.chmodSync(tmpFile, 0o444);
+
+        const tool = mustGetTool(pi, "ast_grep_replace");
+        const result = (await tool.execute(
+          "tc1",
+          {
+            pattern: 'console.log("hello")',
+            replacement: 'console.info("hello")',
+            paths: [tmpFile],
+            language: "TypeScript",
+          },
+          new AbortController().signal,
+          undefined,
+          { cwd: tmpDir } as never,
+        )) as {
+          content: Array<{ type: string; text: string }>;
+          details: { modifiedFiles: string[] };
+        };
+
+        expect(result.content[0].text).toContain("✗");
+        expect(result.details.modifiedFiles).toHaveLength(0);
+        expect(fs.readFileSync(tmpFile, "utf-8")).toBe(original);
+      } finally {
+        fs.chmodSync(tmpFile, 0o644);
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 // ── Helper function tests ──────────────────────────────────────────────
@@ -442,10 +709,7 @@ describe("resolveSearchPaths", () => {
 
   it("passes through absolute paths", async () => {
     const { resolveSearchPaths } = await import("../src/index.js");
-    const result = resolveSearchPaths(
-      ["/absolute/path"],
-      "/home/user/project",
-    );
+    const result = resolveSearchPaths(["/absolute/path"], "/home/user/project");
     expect(result).toEqual(["/absolute/path"]);
   });
 });
@@ -514,6 +778,22 @@ describe("collectSourceFiles", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("terminates on cyclic directory symlinks without duplicate results", async () => {
+    const { collectSourceFiles } = await import("../src/index.js");
+    const tmpDir = fs.mkdtempSync("/tmp/pi-ast-grep-cycle-");
+    try {
+      fs.mkdirSync(`${tmpDir}/a`);
+      fs.writeFileSync(`${tmpDir}/a/x.ts`, "const x = 1;\n", "utf-8");
+      // Directory symlink pointing back into the tree being walked.
+      fs.symlinkSync(`${tmpDir}/a`, `${tmpDir}/a/loop`, "dir");
+
+      const result = collectSourceFiles([tmpDir]);
+      expect(result).toEqual([`${tmpDir}/a/x.ts`]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("getAstGrepLang", () => {
@@ -537,6 +817,23 @@ describe("getAstGrepLang", () => {
     expect(getAstGrepLang("file.py")).toBeUndefined();
     expect(getAstGrepLang("file.rs")).toBeUndefined();
   });
+
+  it("maps .jsx to Tsx", async () => {
+    const { getAstGrepLang } = await import("../src/ast-grep-utils.js");
+    expect(getAstGrepLang("file.jsx")).toBe("Tsx");
+  });
+
+  it("maps .mjs and .cjs to JavaScript", async () => {
+    const { getAstGrepLang } = await import("../src/ast-grep-utils.js");
+    expect(getAstGrepLang("file.mjs")).toBe("JavaScript");
+    expect(getAstGrepLang("file.cjs")).toBe("JavaScript");
+  });
+
+  it("maps .mts and .cts to TypeScript", async () => {
+    const { getAstGrepLang } = await import("../src/ast-grep-utils.js");
+    expect(getAstGrepLang("file.mts")).toBe("TypeScript");
+    expect(getAstGrepLang("file.cts")).toBe("TypeScript");
+  });
 });
 
 describe("applyEdits", () => {
@@ -556,6 +853,16 @@ describe("applyEdits", () => {
       { startPos: 8, endPos: 11, insertedText: "CCC" },
     ]);
     expect(result).toBe("AAA BBB CCC");
+  });
+
+  it("throws on overlapping edits", async () => {
+    const { applyEdits } = await import("../src/ast-grep-utils.js");
+    expect(() =>
+      applyEdits("aaa bbb ccc", [
+        { startPos: 0, endPos: 4, insertedText: "X" },
+        { startPos: 3, endPos: 6, insertedText: "Y" },
+      ]),
+    ).toThrow(/overlap/i);
   });
 });
 
