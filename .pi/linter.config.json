@@ -1,0 +1,22 @@
+{
+  "linters": {
+    ".ts": {
+      "type": "cli",
+      "command": "biome",
+      "args": [
+        "check",
+        "--config-path=/Users/dave/tools/pi-ast-grep-tools/biome.json"
+      ],
+      "name": "Biome"
+    },
+    ".tsx": {
+      "type": "cli",
+      "command": "biome",
+      "args": [
+        "check",
+        "--config-path=/Users/dave/tools/pi-ast-grep-tools/biome.json"
+      ],
+      "name": "Biome"
+    }
+  }
+}

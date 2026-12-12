@@ -71,10 +71,16 @@ function normalizeLimit(value: number | undefined, fallback: number): number {
 }
 
 function normalizeMaxChars(value: number | undefined): number {
-  return value === undefined ? DEFAULT_MAX_CHARS : Math.max(0, Math.floor(value));
+  return value === undefined
+    ? DEFAULT_MAX_CHARS
+    : Math.max(0, Math.floor(value));
 }
 
-function capText(text: string, maxChars: number, recoveryHint: string): {
+function capText(
+  text: string,
+  maxChars: number,
+  recoveryHint: string,
+): {
   text: string;
   cappedByChars: boolean;
 } {
@@ -142,8 +148,12 @@ export function formatSearchReport(
   cappedByChars: boolean;
 } {
   const normalizedLimit = normalizeLimit(limit, DEFAULT_MATCH_LIMIT);
-  const cappedByCount = normalizedLimit > 0 && formattedMatches.length > normalizedLimit;
-  const display = normalizedLimit > 0 ? formattedMatches.slice(0, normalizedLimit) : formattedMatches;
+  const cappedByCount =
+    normalizedLimit > 0 && formattedMatches.length > normalizedLimit;
+  const display =
+    normalizedLimit > 0
+      ? formattedMatches.slice(0, normalizedLimit)
+      : formattedMatches;
   let text = `Found ${formattedMatches.length} match(es) for "${pattern}":\n\n${display.join("\n\n")}`;
   if (cappedByCount) {
     text += `\n\n... and ${formattedMatches.length - normalizedLimit} more match(es) (use limit:0 for all)`;
@@ -181,12 +191,17 @@ export function formatReplaceReport(
   cappedByChars: boolean;
   displayModifiedFiles: string[];
 } {
-  const normalizedLimit = normalizeLimit(maxReportFiles, DEFAULT_REPLACE_REPORT_FILE_LIMIT);
+  const normalizedLimit = normalizeLimit(
+    maxReportFiles,
+    DEFAULT_REPLACE_REPORT_FILE_LIMIT,
+  );
   const cappedByCount = normalizedLimit > 0 && results.length > normalizedLimit;
-  const displayResults = normalizedLimit > 0 ? results.slice(0, normalizedLimit) : results;
-  const displayModifiedFiles = normalizedLimit > 0
-    ? modifiedFiles.slice(0, normalizedLimit)
-    : modifiedFiles;
+  const displayResults =
+    normalizedLimit > 0 ? results.slice(0, normalizedLimit) : results;
+  const displayModifiedFiles =
+    normalizedLimit > 0
+      ? modifiedFiles.slice(0, normalizedLimit)
+      : modifiedFiles;
   const lines = [
     `Replaced ${matchCount} match(es) in ${fileCount} file(s):`,
     "",
@@ -228,10 +243,7 @@ export function formatReplaceReport(
 
 // ── Shared helpers (exported for testability) ─────────────────────────
 
-export function resolveSearchPaths(
-  paths: string[],
-  cwd: string,
-): string[] {
+export function resolveSearchPaths(paths: string[], cwd: string): string[] {
   return paths.length > 0 ? paths.map((p) => path.resolve(cwd, p)) : [cwd];
 }
 
@@ -250,9 +262,10 @@ export function detectLanguage(
       const lang = resolveLang(sp);
       if (lang) return lang;
     } else {
-      const entries = fs.readdirSync(sp);
-      for (const entry of entries) {
-        const lang = resolveLang(path.join(sp, entry));
+      // Recurse so nested sources are seen even when the directory
+      // root itself holds no supported files.
+      for (const file of collectSourceFiles([sp])) {
+        const lang = resolveLang(file);
         if (lang) return lang;
       }
     }
@@ -279,9 +292,20 @@ export function collectSourceFiles(searchPaths: string[]): string[] {
 }
 
 function collectDir(dir: string, out: string[]): void {
-  for (const entry of fs.readdirSync(dir)) {
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return; // Unreadable directory: skip it rather than fail the whole search.
+  }
+  for (const entry of entries) {
     const full = path.join(dir, entry);
-    const s = fs.statSync(full);
+    let s: fs.Stats;
+    try {
+      s = fs.statSync(full);
+    } catch {
+      continue; // Broken symlink or entry removed mid-scan: skip.
+    }
     if (s.isDirectory()) {
       if (entry !== "node_modules" && entry !== ".git") {
         collectDir(full, out);
@@ -381,11 +405,38 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
         maxChars?: number;
       },
       _signal: AbortSignal,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // biome-ignore lint/suspicious/noExplicitAny: Pi's ToolDefinition requires any for the onUpdate callback; unknown is not assignable here.
       _onUpdate: ((partialResult: any) => void) | undefined,
       ctx: ExtensionContext,
-    ): Promise<{ content: Array<{ type: "text"; text: string }>; details: Record<string, unknown> }> {
+    ): Promise<{
+      content: Array<{ type: "text"; text: string }>;
+      details: Record<string, unknown>;
+    }> {
+      if (params.pattern.trim() === "") {
+        return {
+          content: [
+            {
+              type: "text",
+              text: "Pattern must be a non-empty string.",
+            },
+          ],
+          details: { error: "invalid-pattern" },
+        };
+      }
+
       const searchPaths = resolveSearchPaths(params.paths, ctx.cwd);
+      const missing = searchPaths.filter((p) => !fs.existsSync(p));
+      if (missing.length > 0) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Search path(s) not found: ${missing.join(", ")}`,
+            },
+          ],
+          details: { error: "path-not-found", missing },
+        };
+      }
       const lang = detectLanguage(searchPaths, params.language);
       const filePaths = collectSourceFiles(searchPaths);
 
@@ -484,13 +535,15 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
       ),
       maxReportFiles: Type.Optional(
         Type.Number({
-          description: "Maximum modified-file report entries to return (0 = unlimited)",
+          description:
+            "Maximum modified-file report entries to return (0 = unlimited)",
           default: DEFAULT_REPLACE_REPORT_FILE_LIMIT,
         }),
       ),
       maxChars: Type.Optional(
         Type.Number({
-          description: "Maximum characters in the replace report (0 = unlimited)",
+          description:
+            "Maximum characters in the replace report (0 = unlimited)",
           default: DEFAULT_MAX_CHARS,
         }),
       ),
@@ -506,11 +559,38 @@ export default function astGrepToolsExtension(pi: ExtensionAPI) {
         maxChars?: number;
       },
       _signal: AbortSignal,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // biome-ignore lint/suspicious/noExplicitAny: Pi's ToolDefinition requires any for the onUpdate callback; unknown is not assignable here.
       _onUpdate: ((partialResult: any) => void) | undefined,
       ctx: ExtensionContext,
-    ): Promise<{ content: Array<{ type: "text"; text: string }>; details: Record<string, unknown> }> {
+    ): Promise<{
+      content: Array<{ type: "text"; text: string }>;
+      details: Record<string, unknown>;
+    }> {
+      if (params.pattern.trim() === "") {
+        return {
+          content: [
+            {
+              type: "text",
+              text: "Pattern must be a non-empty string.",
+            },
+          ],
+          details: { error: "invalid-pattern" },
+        };
+      }
+
       const searchPaths = resolveSearchPaths(params.paths, ctx.cwd);
+      const missing = searchPaths.filter((p) => !fs.existsSync(p));
+      if (missing.length > 0) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Search path(s) not found: ${missing.join(", ")}`,
+            },
+          ],
+          details: { error: "path-not-found", missing },
+        };
+      }
       const lang = detectLanguage(searchPaths, params.language);
       const filePaths = collectSourceFiles(searchPaths);
 
