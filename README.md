@@ -86,6 +86,8 @@ extension. Disable or remove the old local auto-discovered extension
 ## Build and test
 
 ```bash
+npm ci
+npm run lint
 npm run typecheck
 npm run build
 npm test
@@ -93,9 +95,14 @@ npm test
 
 ## Linting
 
-Formatting and linting are pinned by `biome.json` (2-space indentation;
-`dist/` is excluded via `vcs.useIgnoreFile`). Run:
+Biome is pinned to version 2.6.10 in the development dependencies and lockfile.
+`biome.json` sets 2-space indentation; `dist/` is excluded via
+`vcs.useIgnoreFile`. Use the package script so local validation and CI select
+the same version, independently of the globally installed formatter:
 
 ```bash
-biome check .
+npm run lint
 ```
+
+PR checks use a locked install and run lint, typecheck, the full test suite
+and build on Node 22.
