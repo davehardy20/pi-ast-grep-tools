@@ -36,7 +36,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ast-grep/napi": "^0.42.2"
+    "@ast-grep/napi": "0.51.4"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
@@ -51,7 +51,7 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@earendil-works/pi-coding-agent": "^0.83.0",
     "@types/node": "^24.7.2",
     "typebox": "^1.1.24",
