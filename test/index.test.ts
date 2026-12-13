@@ -178,6 +178,75 @@ describe("@davehardy20/pi-ast-grep-tools", () => {
     }
   });
 
+  it.each([
+    [
+      "TypeScript",
+      "sample.ts",
+      'const café: string = "😀";\nconsole.log(café);\n',
+    ],
+    ["JavaScript", "sample.js", 'const café = "😀";\nconsole.log(café);\n'],
+    [
+      "Tsx",
+      "sample.tsx",
+      "const café = <span>😀</span>;\nconsole.log(café);\n",
+    ],
+  ])(
+    "preserves Unicode and source bytes through native %s search and replacement",
+    async (language, name, source) => {
+      const pi = createMockPi();
+      astGrepExtension(pi as unknown as ExtensionAPI);
+      const root = fs.mkdtempSync("/tmp/pi-ast-grep-native-");
+      const file = `${root}/${name}`;
+      fs.writeFileSync(file, source);
+      try {
+        const searched = (await mustGetTool(pi, "ast_grep_search").execute(
+          "native-search",
+          { pattern: "console.log($A)", paths: [file], language },
+          undefined,
+          undefined,
+          { cwd: root },
+        )) as { details: { count: number } };
+        expect(searched.details.count).toBe(1);
+        expect(fs.readFileSync(file, "utf8")).toBe(source);
+        const replaced = (await mustGetTool(pi, "ast_grep_replace").execute(
+          "native-replace",
+          {
+            pattern: "console.log($A)",
+            replacement: "console.info(café)",
+            paths: [file],
+            language,
+          },
+          undefined,
+          undefined,
+          { cwd: root },
+        )) as { details: { count: number; modifiedFiles: string[] } };
+        expect(replaced.details.count).toBe(1);
+        expect(replaced.details.modifiedFiles).toEqual([file]);
+        expect(fs.readFileSync(file, "utf8")).toBe(
+          source.replace("console.log(café)", "console.info(café)"),
+        );
+        const beforeInvalid = fs.readFileSync(file, "utf8");
+        await expect(
+          mustGetTool(pi, "ast_grep_replace").execute(
+            "native-invalid",
+            {
+              pattern: "{} {}",
+              replacement: "damaged",
+              paths: [file],
+              language,
+            },
+            undefined,
+            undefined,
+            { cwd: root },
+          ),
+        ).rejects.toThrow();
+        expect(fs.readFileSync(file, "utf8")).toBe(beforeInvalid);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("ast_grep_search respects the limit parameter", async () => {
     const pi = createMockPi();
     astGrepExtension(pi as unknown as ExtensionAPI);

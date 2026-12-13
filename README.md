@@ -55,6 +55,11 @@ from file extensions. You can override the language explicitly with the
 
 Supported languages: TypeScript, JavaScript, TSX.
 
+The native AST engine is the package-local `@ast-grep/napi` library, tested at
+0.51.4. It is loaded inside the extension; the separately installed `ast-grep`
+CLI and shared host-tool configuration do not select this library. Update the
+library through this package and run its native search/replacement tests.
+
 ## Errors
 
 Tool results include a `details.error` code when the request is rejected before any file work:
@@ -95,7 +100,7 @@ npm test
 
 ## Linting
 
-Biome is pinned to version 2.6.10 in the development dependencies and lockfile.
+Biome is pinned to version 2.6.11 in the development dependencies and lockfile.
 `biome.json` sets 2-space indentation; `dist/` is excluded via
 `vcs.useIgnoreFile`. Use the package script so local validation and CI select
 the same version, independently of the globally installed formatter:
