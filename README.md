@@ -90,6 +90,12 @@ extension. Disable or remove the old local auto-discovered extension
 
 ## Build and test
 
+Use Node.js 22.19.0 or newer and install the committed dependency graph with
+`npm ci`. The SDK/typebox development pair is qualified at 1.10.0/1.3.27. A
+scoped SDK minimatch override selects a patched release. This repository uses
+an integration branch, so the host maintenance report queues update proposals
+for its owner rather than enabling a bot against the wrong default branch.
+
 ```bash
 npm ci
 npm run lint
